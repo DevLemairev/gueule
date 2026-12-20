@@ -3,6 +3,7 @@ package com.example.boiteason
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioFormat
@@ -493,6 +494,17 @@ class MainActivity : Activity() {
             }
             val chooser = Intent.createChooser(sendIntent, "Partager « ${sound.name} »")
             chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(gueuleIntent))
+            // Exclure les applis de messagerie du sélecteur : elles recevraient
+            // le fichier audio en pièce jointe (note vocale) au lieu du lien.
+            // Le partage par SMS passe uniquement par la cible « Grande Bouche ».
+            val smsComponents = packageManager.queryIntentActivities(
+                Intent(Intent.ACTION_SENDTO, Uri.parse("sms:")),
+                PackageManager.MATCH_ALL
+            ).mapNotNull { resolveInfo ->
+                val info = resolveInfo.activityInfo
+                ComponentName(info.packageName, info.name)
+            }.toTypedArray()
+            chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, smsComponents)
             startActivity(chooser)
         } catch (e: Exception) {
             Toast.makeText(this, "Partage impossible : ${e.message}", Toast.LENGTH_LONG).show()
