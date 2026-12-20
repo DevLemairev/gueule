@@ -3,25 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ajouter le son à Gueule</title>
+  <title>Son partagé — Gueule</title>
   <style>
     body { font-family: sans-serif; margin: 2em; }
     a.button { display: inline-block; background: #FFCA28; color: #4A0E0E;
       padding: 0.8em 1.2em; border-radius: 8px; text-decoration: none;
       font-weight: bold; font-size: 1.2em; }
+    p.secondary a { display: inline-block; margin: 0.4em 0; }
   </style>
 </head>
 <body>
-  <h1>🎵 Ajouter ce son à Gueule</h1>
+  <h1>🎵 Son partagé</h1>
   <p>Si Gueule est installé sur votre téléphone, il devrait s'ouvrir
-     automatiquement. Sinon, touchez le bouton ci-dessous.</p>
+     automatiquement. Sinon, choisissez une option ci-dessous.</p>
   <p><a id="openGueule" class="button" href="#">Ouvrir dans Gueule</a></p>
+  <p class="secondary">
+    <a id="listen" href="#" target="_blank">Écouter ou télécharger le son</a><br>
+    <a href="https://github.com/DevLemairev/gueule/releases" target="_blank">Installer Gueule (si pas déjà fait)</a>
+  </p>
   <script>
     const params = new URLSearchParams(location.search);
     const audio = params.get('audio') || '';
     const name = params.get('name') || 'Son partagé';
-    document.getElementById('openGueule').href =
-      'gueule://add?audio=' + encodeURIComponent(audio) + '&name=' + encodeURIComponent(name);
+    const smiley = params.get('smiley') || '';
+    let gueuleLink = 'gueule://add?audio=' + encodeURIComponent(audio)
+      + '&name=' + encodeURIComponent(name);
+    if (smiley) gueuleLink += '&smiley=' + encodeURIComponent(smiley);
+    document.getElementById('openGueule').href = gueuleLink;
+    const listen = document.getElementById('listen');
+    listen.href = audio;
+    listen.textContent = 'Écouter ou télécharger « ' + name + ' »';
   </script>
 </body>
 </html>
