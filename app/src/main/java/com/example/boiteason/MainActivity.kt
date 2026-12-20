@@ -223,7 +223,7 @@ class MainActivity : Activity() {
                 Intent.EXTRA_TEXT,
                 "Pour installer Grande Bouche, téléchargez l'APK, ouvrez le fichier " +
                     "et autorisez l'installation :\n" +
-                    "https://github.com/DevLemairev/gueule/releases/download/v1.7/gueule-1.7.apk"
+                    "https://github.com/DevLemairev/gueule/releases/download/v1.7.1/gueule-1.7.1.apk"
             )
         }
         startActivity(Intent.createChooser(intent, "Partager l'appli"))
@@ -277,12 +277,15 @@ class MainActivity : Activity() {
         // Vitesse courante de la ligne (modifiable via le sélecteur).
         var currentSpeed = sound.speed
 
+        // Hauteur commune aux boutons de lecture et d'action.
+        val rowHeight = (48 * resources.displayMetrics.density).toInt()
+
         val playButton = Button(this).apply {
             text = displayLabel(sound)
             setTextColor(0xFFFFFFFF.toInt())
             setBackgroundResource(R.drawable.bg_button_round)
             elevation = 2f
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, rowHeight, 1f)
             // La lecture par bouton superpose les sons sans en arrêter d'autres.
             setOnClickListener { playSound(sound.copy(speed = currentSpeed), stopOthers = false) }
         }
@@ -291,7 +294,7 @@ class MainActivity : Activity() {
         val speedSpinner = Spinner(this).apply {
             // Largeur fixe réduite : les sélecteurs ne mangent pas de place.
             layoutParams = LinearLayout.LayoutParams(
-                (80 * resources.displayMetrics.density).toInt(),
+                (56 * resources.displayMetrics.density).toInt(),
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
             adapter = ArrayAdapter(
@@ -326,6 +329,8 @@ class MainActivity : Activity() {
             setImageResource(android.R.drawable.ic_menu_share)
             setBackgroundResource(R.drawable.bg_icon_button_round)
             elevation = 1f
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, rowHeight)
+            scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "Partager ${sound.name}"
             setOnClickListener { shareSound(sound) }
         }
@@ -334,6 +339,8 @@ class MainActivity : Activity() {
             setImageResource(android.R.drawable.ic_menu_edit)
             setBackgroundResource(R.drawable.bg_icon_button_round)
             elevation = 1f
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, rowHeight)
+            scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "Modifier ${sound.name}"
             setOnClickListener { editSound(sound) }
         }
@@ -342,6 +349,8 @@ class MainActivity : Activity() {
             setImageResource(android.R.drawable.ic_menu_delete)
             setBackgroundResource(R.drawable.bg_icon_button_round)
             elevation = 1f
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, rowHeight)
+            scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "Supprimer ${sound.name}"
             setOnClickListener { confirmDelete(sound) }
         }
