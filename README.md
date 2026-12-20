@@ -1,17 +1,35 @@
-# Gueule
+# Grande Bouche
 
 Petite appli Android (Android 12 et +) : une boîte à sons tenant sur un seul écran.
 
-- Ajouter des sons en les **téléchargeant** depuis une bibliothèque en ligne
-  (extraits courts de Freesound, sans compte), **ou** en les **enregistrant avec
-  le micro** (le blanc en début d'enregistrement est automatiquement retiré).
-- Pour chaque son : un **nom** et un **smiley**, puis un bouton de lecture.
-- **Sélecteur de vitesse** par son : x0,25, x0,5, x1 (défaut), x1,5, x2, x2,5, x3 —
-  le choix est mémorisé pour chaque son.
-- **Suppression** d'un son via l'icône corbeille (fichier + bouton).
-- Les boutons de lecture permettent de **superposer plusieurs sons** (y compris
-  le même plusieurs fois) ; le sélecteur de vitesse arrête tous les sons en
-  cours avant de lancer le sien.
+## Fonctionnalités
+
+- À la **première installation**, deux sons sont fournis : « Rire méchant »
+  et « Gong ».
+- Ajouter des sons de **quatre façons** :
+  - **téléchargement** depuis une bibliothèque en ligne (extraits courts de
+    Freesound, sans compte) ;
+  - **enregistrement avec le micro** (le blanc en début d'enregistrement est
+    automatiquement retiré) ;
+  - **import d'un fichier audio local** (sélecteur de fichiers du téléphone).
+- Pour chaque son : un **nom** (obligatoire) et un **smiley** (optionnel).
+- **Édition** d'un son (nom / smiley) via le bouton **crayon**.
+- **Sélecteur de vitesse** par son : x0,25, x0,5, x1 (défaut), x1,5, x2, x2,5,
+  x3 — le choix est mémorisé pour chaque son ; changer la vitesse arrête tous
+  les sons en cours puis lance immédiatement celui-ci.
+- **Lecture superposée** : les boutons de lecture permettent de jouer plusieurs
+  sons ensemble (y compris le même plusieurs fois).
+- **Suppression** d'un son via l'icône corbeille (fichier + bouton). Si un son
+  porte déjà le même nom à l'ajout, une **confirmation de remplacement** est
+  demandée (l'ancien fichier est alors effacé).
+- **Partage d'un son** via le bouton de partage : vers les applis classiques
+  (mail, WhatsApp…) ou via **Grande Bouche**, qui prépare un **SMS avec un lien
+  https cliquable** ; à la réception, l'appli télécharge le son (smiley inclus)
+  et le propose à l'ajout. Si l'appli n'est pas installée, une **page de
+  secours** (GitHub Pages) propose d'installer l'APK de la dernière release.
+- **Liste scrollable** avec un **pied de page fixe** contenant un lien
+  **« Partager l'appli »** qui ouvre le partage standard avec le lien vers le
+  dépôt GitHub.
 - Les sons et leurs réglages sont stockés dans le stockage privé de l'appli :
   la liste est retrouvée à chaque ouverture.
 
@@ -80,23 +98,23 @@ L'APK généré se trouve dans `app/build/outputs/apk/debug/app-debug.apk`.
 Pour chaque nouvelle version :
 
 1. Incrémenter `versionCode` et `versionName` dans `app/build.gradle`
-   (ex. `versionCode 5`, `versionName "1.4"`).
+   (ex. `versionCode 9`, `versionName "1.8"`).
 2. Compiler l'APK (section « Compiler » ci-dessus).
 3. Commiter et pousser les changements :
    ```bash
    cd /data/devvincent/work/projects/apps/gueule
    git add .
-   git commit -m "Version 1.4"
+   git commit -m "Version 1.8"
    git push
    ```
 4. Créer la release GitHub avec le nouvel APK :
    ```bash
-   cp app/build/outputs/apk/debug/app-debug.apk /tmp/gueule-1.4.apk
-   ~/bin/gh release create v1.4 /tmp/gueule-1.4.apk \
-     --title "Gueule 1.4" --notes "Notes de la version 1.4"
+   cp app/build/outputs/apk/debug/app-debug.apk /tmp/gueule-1.8.apk
+   ~/bin/gh release create v1.8 /tmp/gueule-1.8.apk \
+     --title "Grande Bouche 1.8" --notes "Notes de la version 1.8"
    ```
 
-   Adapter `1.4` / `v1.4` au numéro de version. Si `gh` n'est pas connecté :
+   Adapter `1.8` / `v1.8` au numéro de version. Si `gh` n'est pas connecté :
    `~/bin/gh auth login`.
 
 La release apparaît sur la page **Releases** du dépôt ; les utilisateurs n'ont

@@ -9,9 +9,11 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaPlayer
 import android.media.MediaRecorder
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -44,21 +46,19 @@ data class SoundInfo(
 )
 
 /**
- * Gueule — boîte à sons : écran unique.
- * - Liste des sons (bouton de lecture, sélecteur de vitesse, partage,
- *   bouton corbeille).
- * - Ajout : téléchargement d'un son du catalogue EN LIGNE ou ENREGISTREMENT
- *   avec le micro (le blanc en début d'enregistrement est retiré), puis
- *   nom (obligatoire) + smiley (optionnel).
+ * Grande Bouche — boîte à sons : écran unique.
+ * - Liste scrollable des sons (bouton de lecture, sélecteur de vitesse,
+ *   partage, édition, suppression) avec pied de page fixe « Partager l'appli ».
+ * - Ajout : téléchargement d'un son du catalogue EN LIGNE, ENREGISTREMENT
+ *   avec le micro (blanc en tête retiré) ou IMPORT d'un fichier audio local ;
+ *   puis nom (obligatoire) + smiley (optionnel).
  * - À la première installation, deux sons sont fournis : « Rire méchant »
  *   et « Gong ».
- * - Partage d'un son : vers les applis classiques (mail, WhatsApp…) ou vers
- *   Gueule, qui prépare un SMS avec un lien gueule:// permettant au
- *   destinataire d'ajouter le son.
- * - Les boutons de lecture permettent de superposer plusieurs sons ;
- *   le sélecteur de vitesse arrête tous les sons en cours avant de lancer
- *   le sien.
- * - La vitesse de lecture est choisie par son (x0,25 à x3) et persistée.
+ * - Partage d'un son : vers les applis classiques ou via Grande Bouche, qui
+ *   prépare un SMS avec un lien https permettant au destinataire d'ajouter
+ *   le son (smiley inclus).
+ * - Les boutons de lecture superposent les sons ; le sélecteur de vitesse
+ *   arrête tous les sons en cours avant de lancer le sien.
  * - Fichiers et métadonnées stockés dans le stockage privé de l'appli.
  */
 class MainActivity : Activity() {
@@ -114,16 +114,22 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 24, 24, 24)
+            setBackgroundColor(0xFFFFF3D6.toInt()) // fond ambre clair
         }
 
         val addButton = Button(this).apply {
             text = "＋ Ajouter un son"
+            setTextColor(0xFFFFFFFF.toInt())
+            setBackgroundResource(R.drawable.bg_button_round)
+            elevation = 2f
             setOnClickListener { showAddDialog() }
         }
+        root.addView(addButton)
 
         emptyView = TextView(this).apply {
             text = "Aucun son pour le moment.\nAppuyez sur « Ajouter un son » pour commencer."
             gravity = Gravity.CENTER
+            setTextColor(0xFF4A0E0E.toInt())
             setPadding(0, 48, 0, 48)
         }
 
@@ -131,13 +137,38 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
         }
 
-        root.addView(addButton)
-        root.addView(emptyView)
-        root.addView(soundsContainer)
+        // Liste scrollable : prend toute la place entre le bouton d'ajout
+        // et le pied de page fixe.
+        val scrollContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        scrollContent.addView(emptyView)
+        scrollContent.addView(soundsContainer)
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+        }
+        scroll.addView(scrollContent)
+        root.addView(scroll)
 
-        val scroll = ScrollView(this)
-        scroll.addView(root)
-        setContentView(scroll)
+        // Pied de page fixe : toujours visible, même liste longue.
+        val divider = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 2)
+            setBackgroundColor(0xFFFFCA28.toInt())
+        }
+        root.addView(divider)
+        val shareAppLink = TextView(this).apply {
+            text = "Partager l'appli"
+            setTextColor(0xFFC62828.toInt())
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setPadding(0, 16, 0, 16)
+            setOnClickListener { shareApp() }
+        }
+        root.addView(shareAppLink)
+
+        setContentView(root)
 
         ensureDefaultSounds()
         refreshList()
@@ -156,6 +187,20 @@ class MainActivity : Activity() {
         }
         mediaPlayers.clear()
         super.onDestroy()
+    }
+
+    // ---------- Partage de l'appli (pied de page) ----------
+
+    /** Ouvre le partage standard avec le lien vers le dépôt GitHub. */
+    private fun shareApp() {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(
+                Intent.EXTRA_TEXT,
+                "Grande Bouche — boîte à sons Android : https://github.com/DevLemairev/gueule"
+            )
+        }
+        startActivity(Intent.createChooser(intent, "Partager l'appli"))
     }
 
     // ---------- Sons par défaut (première installation) ----------
@@ -208,6 +253,9 @@ class MainActivity : Activity() {
 
         val playButton = Button(this).apply {
             text = displayLabel(sound)
+            setTextColor(0xFFFFFFFF.toInt())
+            setBackgroundResource(R.drawable.bg_button_round)
+            elevation = 2f
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             // La lecture par bouton superpose les sons sans en arrêter d'autres.
             setOnClickListener { playSound(sound.copy(speed = currentSpeed), stopOthers = false) }
@@ -245,12 +293,24 @@ class MainActivity : Activity() {
 
         val shareButton = ImageButton(this).apply {
             setImageResource(android.R.drawable.ic_menu_share)
+            setBackgroundResource(R.drawable.bg_icon_button_round)
+            elevation = 1f
             contentDescription = "Partager ${sound.name}"
             setOnClickListener { shareSound(sound) }
         }
 
+        val editButton = ImageButton(this).apply {
+            setImageResource(android.R.drawable.ic_menu_edit)
+            setBackgroundResource(R.drawable.bg_icon_button_round)
+            elevation = 1f
+            contentDescription = "Modifier ${sound.name}"
+            setOnClickListener { editSound(sound) }
+        }
+
         val deleteButton = ImageButton(this).apply {
             setImageResource(android.R.drawable.ic_menu_delete)
+            setBackgroundResource(R.drawable.bg_icon_button_round)
+            elevation = 1f
             contentDescription = "Supprimer ${sound.name}"
             setOnClickListener { confirmDelete(sound) }
         }
@@ -258,8 +318,50 @@ class MainActivity : Activity() {
         row.addView(playButton)
         row.addView(speedSpinner)
         row.addView(shareButton)
+        row.addView(editButton)
         row.addView(deleteButton)
         return row
+    }
+
+    // ---------- Édition d'un son (nom / smiley) ----------
+
+    private fun editSound(sound: SoundInfo) {
+        val input = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(40, 24, 40, 0)
+        }
+        val nameInput = EditText(this).apply {
+            hint = "Nom du son (obligatoire)"
+            setText(sound.name)
+            inputType = InputType.TYPE_CLASS_TEXT
+        }
+        val smileyInput = EditText(this).apply {
+            hint = "Smiley (optionnel, ex : 😀)"
+            setText(sound.smiley)
+            inputType = InputType.TYPE_CLASS_TEXT
+        }
+        input.addView(nameInput)
+        input.addView(smileyInput)
+
+        AlertDialog.Builder(this)
+            .setTitle("Modifier le son")
+            .setView(input)
+            .setPositiveButton("Enregistrer") { _, _ ->
+                val name = nameInput.text.toString().trim()
+                val smiley = smileyInput.text.toString().trim()
+                if (name.isEmpty()) {
+                    Toast.makeText(this, "Le nom est obligatoire", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val updated = loadSounds().map {
+                    if (it.fileName == sound.fileName) it.copy(name = name, smiley = smiley) else it
+                }
+                saveSounds(updated)
+                refreshList()
+                Toast.makeText(this, "Son modifié !", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
     }
 
     // ---------- Lecture (plusieurs sons simultanés possibles) ----------
@@ -306,11 +408,11 @@ class MainActivity : Activity() {
             // prepareAsync : ne bloque pas le thread principal.
             player.prepareAsync()
         } catch (e: Exception) {
-            Toast.makeText(this, "Lecture impossible : ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Lecture impossible : ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 
-    // ---------- Partage ----------
+    // ---------- Partage d'un son ----------
 
     private fun mimeTypeFor(fileName: String): String =
         when (fileName.substringAfterLast('.').lowercase()) {
@@ -323,7 +425,8 @@ class MainActivity : Activity() {
 
     /**
      * Ouvre le sélecteur de partage système (mail, WhatsApp, etc.) avec,
-     * en tête de liste, la cible « Gueule » qui prépare un SMS avec lien.
+     * en tête de liste, la cible « Grande Bouche » qui prépare un SMS avec
+     * lien.
      */
     private fun shareSound(sound: SoundInfo) {
         val file = File(soundsDir, sound.fileName)
@@ -356,11 +459,11 @@ class MainActivity : Activity() {
         }
     }
 
-    // ---------- Réception d'un son via lien gueule:// ----------
+    // ---------- Réception d'un son via lien ----------
 
     /**
      * Si l'appli est ouverte via un lien de partage, télécharge le son.
-     * Accepte le protocole custom gueule://add (depuis la page GitHub Pages)
+     * Accepte le protocole custom gueule://add (depuis la page de secours)
      * et le lien https devlemairev.github.io/gueule/add (App Link, cliquable
      * dans les SMS).
      */
@@ -403,7 +506,7 @@ class MainActivity : Activity() {
                 // de navigateur ou ferment la connexion prématurément.
                 conn.setRequestProperty(
                     "User-Agent",
-                    "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Gueule/1.5"
+                    "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 GrandeBouche/1.7"
                 )
                 conn.setRequestProperty("Accept", "*/*")
                 conn.connect()
@@ -413,7 +516,7 @@ class MainActivity : Activity() {
                     tmpFile.outputStream().use { output -> input.copyTo(output) }
                 }
             } catch (e: Exception) {
-                android.util.Log.e("Gueule", "Échec du téléchargement de $audioUrl", e)
+                android.util.Log.e("GrandeBouche", "Échec du téléchargement de $audioUrl", e)
                 error = "${e.javaClass.simpleName}: ${e.message}"
                 tmpFile.delete()
             }
@@ -453,12 +556,17 @@ class MainActivity : Activity() {
     private fun showAddDialog() {
         val choices = arrayOf(
             "Télécharger depuis la bibliothèque",
-            "Enregistrer avec le micro"
+            "Enregistrer avec le micro",
+            "Choisir un fichier audio local"
         )
         AlertDialog.Builder(this)
             .setTitle("Ajouter un son")
             .setItems(choices) { _, which ->
-                if (which == 0) showCatalogDialog() else checkMicroPermissionThenRecord()
+                when (which) {
+                    0 -> showCatalogDialog()
+                    1 -> checkMicroPermissionThenRecord()
+                    2 -> pickLocalAudio()
+                }
             }
             .setNegativeButton("Annuler", null)
             .show()
@@ -509,6 +617,84 @@ class MainActivity : Activity() {
                     Toast.makeText(
                         this@MainActivity,
                         "Échec du téléchargement : $error",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
+    // ---------- Ajout par fichier audio local ----------
+
+    private fun pickLocalAudio() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "audio/*"
+        }
+        try {
+            startActivityForResult(intent, REQ_PICK_AUDIO)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Aucun sélecteur de fichiers disponible", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_PICK_AUDIO && resultCode == RESULT_OK && data?.data != null) {
+            val uri = data.data!!
+            val displayName = queryDisplayName(uri) ?: "son.audio"
+            val ext = displayName.substringAfterLast('.', "")
+                .takeIf { it.length in 1..5 && it.all { c -> c.isLetterOrDigit() } }
+                ?: extFromMime(data.type ?: contentResolver.getType(uri)) ?: "mp3"
+            val defaultName = displayName.substringBeforeLast('.')
+            importLocalAudio(uri, ext, defaultName)
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        var result: String? = null
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (index >= 0 && cursor.moveToFirst()) result = cursor.getString(index)
+        }
+        return result
+    }
+
+    private fun extFromMime(mime: String?): String? = when (mime?.substringAfterLast('/')) {
+        "mpeg" -> "mp3"
+        "wav", "x-wav" -> "wav"
+        "mp4" -> "m4a"
+        "ogg" -> "ogg"
+        else -> null
+    }
+
+    /** Copie le fichier choisi dans le stockage de l'appli, puis le nomme. */
+    private fun importLocalAudio(uri: Uri, ext: String, defaultName: String) {
+        val tmpFile = File(soundsDir, "tmp_local_${System.currentTimeMillis()}.$ext")
+        val progress = AlertDialog.Builder(this)
+            .setTitle("Import du son")
+            .setMessage("Copie du fichier local…")
+            .setCancelable(false)
+            .create()
+        progress.show()
+        thread {
+            var error: String? = null
+            try {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    tmpFile.outputStream().use { output -> input.copyTo(output) }
+                } ?: throw Exception("Fichier illisible")
+            } catch (e: Exception) {
+                error = e.message ?: "Erreur de lecture"
+                tmpFile.delete()
+            }
+            handler.post {
+                progress.dismiss()
+                if (error == null && tmpFile.exists() && tmpFile.length() > 0L) {
+                    askNameAndSmiley(tmpFile, defaultName, "local_${System.currentTimeMillis()}.$ext")
+                } else {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Import impossible : $error",
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -754,7 +940,7 @@ class MainActivity : Activity() {
         }
     }
 
-    // ---------- Nom + smiley (commun aux deux sources) ----------
+    // ---------- Nom + smiley (commun aux plusieurs sources) ----------
 
     private fun askNameAndSmiley(
         tmpFile: File,
@@ -864,5 +1050,6 @@ class MainActivity : Activity() {
 
     private companion object {
         const val REQ_RECORD_AUDIO = 1001
+        const val REQ_PICK_AUDIO = 1002
     }
 }

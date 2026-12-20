@@ -8,7 +8,7 @@
         android:allowBackup="true"
         android:icon="@mipmap/ic_gueule"
         android:roundIcon="@mipmap/ic_gueule"
-        android:label="Gueule"
+        android:label="Grande Bouche"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
@@ -43,7 +43,7 @@
         <activity
             android:name=".ShareActivity"
             android:exported="false"
-            android:label="Gueule" />
+            android:label="Grande Bouche" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

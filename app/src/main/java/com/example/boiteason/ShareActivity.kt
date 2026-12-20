@@ -15,11 +15,11 @@ import java.net.URLEncoder
 import kotlin.concurrent.thread
 
 /**
- * Cible de partage « Gueule », proposée en premier dans le sélecteur de
- * partage. Héberge le son sur un service de dépôt de fichiers anonyme
+ * Cible de partage « Grande Bouche », proposée en premier dans le sélecteur
+ * de partage. Héberge le son sur un service de dépôt de fichiers anonyme
  * (Catbox, sans compte), puis ouvre l'appli SMS avec un message contenant
  * un lien https (cliquable dans les SMS) vers la page GitHub Pages de
- * Gueule, qui permet au destinataire d'ajouter le son à sa liste.
+ * Grande Bouche, qui permet au destinataire d'ajouter le son à sa liste.
  *
  * Limite Android : une intention SMS ne permet pas de joindre directement
  * un fichier audio ; le son est donc hébergé en ligne et transporté par le
@@ -43,7 +43,7 @@ class ShareActivity : Activity() {
         }
 
         val progress = AlertDialog.Builder(this)
-            .setTitle("Partage via Gueule")
+            .setTitle("Partage via Grande Bouche")
             .setMessage("Hébergement du son et préparation du SMS…")
             .setCancelable(false)
             .create()
@@ -80,7 +80,7 @@ class ShareActivity : Activity() {
 
     /** Envoi multipart anonyme vers Catbox ; retourne l'URL publique du fichier. */
     private fun uploadToFileHost(file: File): String {
-        val boundary = "----Gueule${System.currentTimeMillis()}"
+        val boundary = "----GrandeBouche${System.currentTimeMillis()}"
         val conn = URL("https://catbox.moe/user/api.php").openConnection() as HttpURLConnection
         conn.requestMethod = "POST"
         conn.doOutput = true
@@ -115,14 +115,14 @@ class ShareActivity : Activity() {
      * Ouvre l'appli SMS avec un message portant le lien https du son.
      * Un lien https est cliquable dans les applis SMS (contrairement à un
      * protocole custom gueule://). La page GitHub Pages correspondante ouvre
-     * Gueule, qui télécharge le son et le propose à l'ajout.
+     * Grande Bouche, qui télécharge le son et le propose à l'ajout.
      */
     private fun openSmsComposer(audioUrl: String, soundName: String, smiley: String) {
         fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
         val smileyPart = if (smiley.isBlank()) "" else "&smiley=${enc(smiley)}"
         val webLink = "https://devlemairev.github.io/gueule/add?audio=${enc(audioUrl)}&name=${enc(soundName)}$smileyPart"
         val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("sms:")).apply {
-            putExtra("sms_body", "$soundName via Gueule : $webLink")
+            putExtra("sms_body", "$soundName via Grande Bouche : $webLink")
         }
         try {
             // L'utilisateur choisit le destinataire dans son appli SMS.
