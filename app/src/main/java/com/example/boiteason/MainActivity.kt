@@ -345,6 +345,7 @@ class MainActivity : Activity() {
                 putExtra(Intent.EXTRA_STREAM, uri)
                 putExtra("file_name", file.name)
                 putExtra("sound_name", sound.name)
+                putExtra("smiley", sound.smiley)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             val chooser = Intent.createChooser(sendIntent, "Partager « ${sound.name} »")
@@ -376,10 +377,11 @@ class MainActivity : Activity() {
             return
         }
         val name = data.getQueryParameter("name")?.takeIf { it.isNotBlank() } ?: "Son partagé"
-        downloadSharedSound(audioUrl, name)
+        val smiley = data.getQueryParameter("smiley") ?: ""
+        downloadSharedSound(audioUrl, name, smiley)
     }
 
-    private fun downloadSharedSound(audioUrl: String, name: String) {
+    private fun downloadSharedSound(audioUrl: String, name: String, smiley: String) {
         val cleanUrl = audioUrl.substringBefore('?')
         val ext = cleanUrl.substringAfterLast('.', "")
             .takeIf { it.length in 1..5 && it.all { c -> c.isLetterOrDigit() } } ?: "mp3"
@@ -397,19 +399,28 @@ class MainActivity : Activity() {
                 conn.connectTimeout = 15000
                 conn.readTimeout = 60000
                 conn.instanceFollowRedirects = true
+                // Certains hébergeurs rejettent les requêtes sans User-Agent
+                // de navigateur ou ferment la connexion prématurément.
+                conn.setRequestProperty(
+                    "User-Agent",
+                    "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Gueule/1.5"
+                )
+                conn.setRequestProperty("Accept", "*/*")
                 conn.connect()
-                if (conn.responseCode !in 200..299) throw Exception("HTTP ${conn.responseCode}")
+                val code = conn.responseCode
+                if (code !in 200..299) throw Exception("HTTP $code")
                 conn.getInputStream().use { input ->
                     tmpFile.outputStream().use { output -> input.copyTo(output) }
                 }
             } catch (e: Exception) {
-                error = e.message ?: "Erreur réseau"
+                android.util.Log.e("Gueule", "Échec du téléchargement de $audioUrl", e)
+                error = "${e.javaClass.simpleName}: ${e.message}"
                 tmpFile.delete()
             }
             handler.post {
                 progress.dismiss()
                 if (error == null && tmpFile.exists() && tmpFile.length() > 0L) {
-                    askNameAndSmiley(tmpFile, name, "partage_${System.currentTimeMillis()}.$ext")
+                    askNameAndSmiley(tmpFile, name, "partage_${System.currentTimeMillis()}.$ext", smiley)
                 } else {
                     Toast.makeText(
                         this@MainActivity,
@@ -745,7 +756,12 @@ class MainActivity : Activity() {
 
     // ---------- Nom + smiley (commun aux deux sources) ----------
 
-    private fun askNameAndSmiley(tmpFile: File, defaultName: String, finalFileName: String) {
+    private fun askNameAndSmiley(
+        tmpFile: File,
+        defaultName: String,
+        finalFileName: String,
+        defaultSmiley: String = ""
+    ) {
         val input = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(40, 24, 40, 0)
@@ -757,6 +773,7 @@ class MainActivity : Activity() {
         }
         val smileyInput = EditText(this).apply {
             hint = "Smiley (optionnel, ex : 😀)"
+            setText(defaultSmiley)
             inputType = InputType.TYPE_CLASS_TEXT
         }
         input.addView(nameInput)
@@ -773,21 +790,42 @@ class MainActivity : Activity() {
                     Toast.makeText(this, "Le nom est obligatoire : son non ajouté", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
-                val finalFile = File(soundsDir, finalFileName)
-                if (!tmpFile.renameTo(finalFile)) {
-                    Toast.makeText(this, "Erreur lors de l'enregistrement du fichier", Toast.LENGTH_LONG).show()
-                    tmpFile.delete()
-                    return@setPositiveButton
+                val existing = loadSounds().filter { it.name == name }
+                if (existing.isNotEmpty()) {
+                    // Un son porte déjà ce nom : demander confirmation avant
+                    // de le remplacer (l'ancien fichier sera effacé).
+                    AlertDialog.Builder(this)
+                        .setTitle("Son déjà existant")
+                        .setMessage("Un son nommé « $name » existe déjà dans votre liste.\nLe remplacer par celui-ci ?")
+                        .setPositiveButton("Remplacer") { _, _ ->
+                            existing.forEach { old -> File(soundsDir, old.fileName).delete() }
+                            saveSounds(loadSounds().filter { it.name != name })
+                            saveNewSound(tmpFile, finalFileName, name, smiley)
+                        }
+                        .setNegativeButton("Annuler") { _, _ -> tmpFile.delete() }
+                        .show()
+                } else {
+                    saveNewSound(tmpFile, finalFileName, name, smiley)
                 }
-                val sounds = loadSounds()
-                sounds.add(SoundInfo(finalFile.name, name, smiley))
-                saveSounds(sounds)
-                refreshList()
-                Toast.makeText(this, "Son ajouté !", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Annuler") { _, _ -> tmpFile.delete() }
             .setOnCancelListener { tmpFile.delete() }
             .show()
+    }
+
+    /** Renomme le fichier temporaire et l'ajoute à la liste des sons. */
+    private fun saveNewSound(tmpFile: File, finalFileName: String, name: String, smiley: String) {
+        val finalFile = File(soundsDir, finalFileName)
+        if (!tmpFile.renameTo(finalFile)) {
+            Toast.makeText(this, "Erreur lors de l'enregistrement du fichier", Toast.LENGTH_LONG).show()
+            tmpFile.delete()
+            return
+        }
+        val sounds = loadSounds()
+        sounds.add(SoundInfo(finalFile.name, name, smiley))
+        saveSounds(sounds)
+        refreshList()
+        Toast.makeText(this, "Son ajouté !", Toast.LENGTH_SHORT).show()
     }
 
     // ---------- Persistance des métadonnées ----------

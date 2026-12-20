@@ -35,6 +35,7 @@ class ShareActivity : Activity() {
         val fileName = intent.getStringExtra("file_name") ?: "son.mp3"
         val soundName = intent.getStringExtra("sound_name")
             ?: fileName.substringBeforeLast('.')
+        val smiley = intent.getStringExtra("smiley") ?: ""
         if (uri == null) {
             Toast.makeText(this, "Partage audio uniquement", Toast.LENGTH_LONG).show()
             finish()
@@ -64,7 +65,7 @@ class ShareActivity : Activity() {
             handler.post {
                 progress.dismiss()
                 if (error == null && audioUrl != null) {
-                    openSmsComposer(audioUrl!!, soundName)
+                    openSmsComposer(audioUrl!!, soundName, smiley)
                 } else {
                     Toast.makeText(
                         this@ShareActivity,
@@ -116,9 +117,10 @@ class ShareActivity : Activity() {
      * protocole custom gueule://). La page GitHub Pages correspondante ouvre
      * Gueule, qui télécharge le son et le propose à l'ajout.
      */
-    private fun openSmsComposer(audioUrl: String, soundName: String) {
+    private fun openSmsComposer(audioUrl: String, soundName: String, smiley: String) {
         fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
-        val webLink = "https://devlemairev.github.io/gueule/add?audio=${enc(audioUrl)}&name=${enc(soundName)}"
+        val smileyPart = if (smiley.isBlank()) "" else "&smiley=${enc(smiley)}"
+        val webLink = "https://devlemairev.github.io/gueule/add?audio=${enc(audioUrl)}&name=${enc(soundName)}$smileyPart"
         val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("sms:")).apply {
             putExtra("sms_body", "$soundName via Gueule : $webLink")
         }
