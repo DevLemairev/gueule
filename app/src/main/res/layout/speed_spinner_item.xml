@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Item compact pour le sélecteur de vitesse : peu de padding pour que le
+     libellé tienne dans une largeur réduite, aux côtés de la flèche. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:paddingStart="4dp"
+    android:paddingEnd="4dp"
+    android:singleLine="true"
+    android:ellipsize="end"
+    android:textSize="14sp" />

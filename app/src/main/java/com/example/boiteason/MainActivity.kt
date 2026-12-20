@@ -298,17 +298,18 @@ class MainActivity : Activity() {
 
         // Sélecteur de vitesse, entre lecture et partage.
         val speedSpinner = Spinner(this).apply {
-            // Largeur fixe réduite : les sélecteurs ne mangent pas de place.
+            // Largeur fixe : juste assez pour le libellé et la flèche,
+            // avec le layout compact speed_spinner_item (peu de padding).
             layoutParams = LinearLayout.LayoutParams(
-                (56 * resources.displayMetrics.density).toInt(),
+                (72 * resources.displayMetrics.density).toInt(),
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
             adapter = ArrayAdapter(
                 this@MainActivity,
-                android.R.layout.simple_spinner_item,
+                R.layout.speed_spinner_item,
                 SPEEDS.map { it.second }
             ).apply {
-                setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+                setDropDownViewResource(R.layout.speed_spinner_item)
             }
             val currentIndex = SPEEDS.indexOfFirst { it.first == sound.speed }.let { if (it < 0) 2 else it }
             setSelection(currentIndex, false)
