@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Grande bouche ouverte qui gueule : lèvres rouges, gueule sombre,
+     dents blanches en haut, langue rose en bas.
+     Canvas adaptatif 108dp, contenu dans la zone de sécurité centrale. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Lèvres -->
+    <path
+        android:fillColor="#C62828"
+        android:pathData="M28,54 a26,32 0 1,0 52,0 a26,32 0 1,0 -52,0 z" />
+
+    <!-- Cavité de la bouche -->
+    <path
+        android:fillColor="#4A0E0E"
+        android:pathData="M34,56 a20,25 0 1,0 40,0 a20,25 0 1,0 -40,0 z" />
+
+    <!-- Dents -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M40,40 h28 v8 h-28 z" />
+
+    <!-- Langue -->
+    <path
+        android:fillColor="#F06292"
+        android:pathData="M41,72 a13,8 0 1,0 26,0 a13,8 0 1,0 -26,0 z" />
+</vector>

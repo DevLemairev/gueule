@@ -1,0 +1,676 @@
+package com.example.boiteason
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaPlayer
+import android.media.MediaRecorder
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
+import kotlin.math.abs
+
+data class SoundInfo(
+    val fileName: String,
+    val name: String,
+    val smiley: String,
+    val speed: Float = 1f
+)
+
+/**
+ * Gueule — boîte à sons : écran unique.
+ * - Liste des sons (bouton de lecture, sélecteur de vitesse, bouton corbeille).
+ * - Ajout : téléchargement d'un son du catalogue EN LIGNE ou ENREGISTREMENT
+ *   avec le micro (le blanc en début d'enregistrement est retiré), puis
+ *   nom + smiley.
+ * - Les boutons de lecture permettent de superposer plusieurs sons ;
+ *   le sélecteur de vitesse arrête tous les sons en cours avant de lancer
+ *   le sien.
+ * - La vitesse de lecture est choisie par son (x0,25 à x3) et persistée.
+ * - Fichiers et métadonnées stockés dans le stockage privé de l'appli.
+ */
+class MainActivity : Activity() {
+
+    private lateinit var soundsContainer: LinearLayout
+    private lateinit var emptyView: TextView
+    private val handler = Handler(Looper.getMainLooper())
+
+    /** Lecteurs actifs : plusieurs sons peuvent jouer en même temps. */
+    private val mediaPlayers = mutableListOf<MediaPlayer>()
+
+    // --- Enregistrement micro (PCM via AudioRecord) ---
+    private val recordHandler = Handler(Looper.getMainLooper())
+    private var audioRecord: AudioRecord? = null
+    private var recordThread: Thread? = null
+    private var recordBuffer = ByteArrayOutputStream()
+    private var recordSampleRate = 44100
+    private var recordStopRequested = false
+    private var recordDialog: AlertDialog? = null
+    private var recordTimerText: TextView? = null
+    private var recordStartTime = 0L
+
+    private val recordTick = object : Runnable {
+        override fun run() {
+            val elapsed = (System.currentTimeMillis() - recordStartTime) / 1000
+            recordTimerText?.text = String.format("%02d:%02d", elapsed / 60, elapsed % 60)
+            recordHandler.postDelayed(this, 500)
+        }
+    }
+
+    /** Répertoire privé de l'appli contenant les fichiers audio. */
+    private val soundsDir: File by lazy {
+        File(filesDir, "sounds").apply { mkdirs() }
+    }
+
+    /** Métadonnées (nom + smiley + vitesse) des sons, stockées en JSON. */
+    private val metaFile: File by lazy { File(filesDir, "sounds.json") }
+
+    /** Vitesses de lecture proposées : (valeur, libellé). */
+    private val SPEEDS = listOf(
+        0.25f to "x0,25",
+        0.5f to "x0,5",
+        1f to "x1",
+        1.5f to "x1,5",
+        2f to "x2",
+        2.5f to "x2,5",
+        3f to "x3"
+    )
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 24, 24, 24)
+        }
+
+        val addButton = Button(this).apply {
+            text = "＋ Ajouter un son"
+            setOnClickListener { showAddDialog() }
+        }
+
+        emptyView = TextView(this).apply {
+            text = "Aucun son pour le moment.\nAppuyez sur « Ajouter un son » pour commencer."
+            gravity = Gravity.CENTER
+            setPadding(0, 48, 0, 48)
+        }
+
+        soundsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        root.addView(addButton)
+        root.addView(emptyView)
+        root.addView(soundsContainer)
+
+        val scroll = ScrollView(this)
+        scroll.addView(root)
+        setContentView(scroll)
+
+        refreshList()
+    }
+
+    override fun onDestroy() {
+        recordHandler.removeCallbacks(recordTick)
+        recordStopRequested = true
+        try { audioRecord?.stop() } catch (e: Exception) { }
+        audioRecord?.release()
+        audioRecord = null
+
+        mediaPlayers.toList().forEach { player ->
+            try { player.release() } catch (e: Exception) { }
+        }
+        mediaPlayers.clear()
+        super.onDestroy()
+    }
+
+    // ---------- Liste des sons ----------
+
+    private fun refreshList() {
+        soundsContainer.removeAllViews()
+        val sounds = loadSounds()
+        emptyView.visibility = if (sounds.isEmpty()) View.VISIBLE else View.GONE
+        sounds.forEach { sound -> soundsContainer.addView(makeRow(sound)) }
+    }
+
+    private fun makeRow(sound: SoundInfo): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        // Vitesse courante de la ligne (modifiable via le sélecteur).
+        var currentSpeed = sound.speed
+
+        val playButton = Button(this).apply {
+            text = "${sound.smiley}  ${sound.name}"
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            // La lecture par bouton superpose les sons sans en arrêter d'autres.
+            setOnClickListener { playSound(sound.copy(speed = currentSpeed), stopOthers = false) }
+        }
+
+        // Sélecteur de vitesse, entre lecture et suppression.
+        val speedSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_item,
+                SPEEDS.map { it.second }
+            ).apply {
+                setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            }
+            val currentIndex = SPEEDS.indexOfFirst { it.first == sound.speed }.let { if (it < 0) 2 else it }
+            setSelection(currentIndex, false)
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    val newSpeed = SPEEDS[position].first
+                    if (newSpeed != currentSpeed) {
+                        currentSpeed = newSpeed
+                        val updated = loadSounds().map {
+                            if (it.fileName == sound.fileName) it.copy(speed = newSpeed) else it
+                        }
+                        saveSounds(updated)
+                        // La sélection d'une vitesse arrête TOUS les sons en
+                        // cours puis lance celui-ci immédiatement.
+                        playSound(sound.copy(speed = newSpeed), stopOthers = true)
+                    }
+                }
+
+                override fun onNothingSelected(parent: AdapterView<*>?) { }
+            }
+        }
+
+        val deleteButton = ImageButton(this).apply {
+            setImageResource(android.R.drawable.ic_menu_delete)
+            contentDescription = "Supprimer ${sound.name}"
+            setOnClickListener { confirmDelete(sound) }
+        }
+
+        row.addView(playButton)
+        row.addView(speedSpinner)
+        row.addView(deleteButton)
+        return row
+    }
+
+    // ---------- Lecture (plusieurs sons simultanés possibles) ----------
+
+    /**
+     * Lance un son. Si [stopOthers] est vrai, arrête d'abord tous les sons en
+     * cours ; sinon les lectures se superposent (même le même son plusieurs
+     * fois).
+     */
+    private fun playSound(sound: SoundInfo, stopOthers: Boolean) {
+        if (stopOthers) {
+            mediaPlayers.toList().forEach { player ->
+                try { player.release() } catch (e: Exception) { }
+            }
+            mediaPlayers.clear()
+        }
+        try {
+            val file = File(soundsDir, sound.fileName)
+            val player = MediaPlayer()
+            mediaPlayers.add(player)
+            player.setDataSource(file.absolutePath)
+            player.setOnPreparedListener {
+                if (sound.speed != 1f) {
+                    try {
+                        val params = it.playbackParams
+                        params.setSpeed(sound.speed)
+                        it.playbackParams = params
+                    } catch (e: Exception) {
+                        // Vitesse non supportée par l'appareil : lecture à x1.
+                    }
+                }
+                it.start()
+            }
+            player.setOnCompletionListener { completed ->
+                completed.release()
+                mediaPlayers.remove(completed)
+            }
+            player.setOnErrorListener { errorPlayer, _, _ ->
+                Toast.makeText(this, "Lecture impossible", Toast.LENGTH_SHORT).show()
+                errorPlayer.release()
+                mediaPlayers.remove(errorPlayer)
+                true
+            }
+            // prepareAsync : ne bloque pas le thread principal.
+            player.prepareAsync()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Lecture impossible : ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // ---------- Suppression ----------
+
+    private fun confirmDelete(sound: SoundInfo) {
+        AlertDialog.Builder(this)
+            .setTitle("Supprimer le son")
+            .setMessage("Supprimer « ${sound.smiley} ${sound.name} » ?\nLe fichier audio sera définitivement effacé.")
+            .setPositiveButton("Supprimer") { _, _ ->
+                File(soundsDir, sound.fileName).delete()
+                saveSounds(loadSounds().filter { it.fileName != sound.fileName })
+                refreshList()
+                Toast.makeText(this, "Son supprimé", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    // ---------- Ajout : choix de la source ----------
+
+    private fun showAddDialog() {
+        val choices = arrayOf(
+            "Télécharger depuis la bibliothèque",
+            "Enregistrer avec le micro"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Ajouter un son")
+            .setItems(choices) { _, which ->
+                if (which == 0) showCatalogDialog() else checkMicroPermissionThenRecord()
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    // ---------- Ajout par téléchargement ----------
+
+    private fun showCatalogDialog() {
+        val labels = SoundCatalog.SOUNDS.map { it.label }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Choisir un son à télécharger")
+            .setItems(labels) { _, which -> downloadSound(SoundCatalog.SOUNDS[which]) }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    private fun downloadSound(catalogSound: SoundCatalog.CatalogSound) {
+        val progress = AlertDialog.Builder(this)
+            .setTitle("Téléchargement…")
+            .setMessage(catalogSound.label)
+            .setCancelable(false)
+            .create()
+        progress.show()
+
+        val tmpFile = File(soundsDir, "tmp_${catalogSound.id}.mp3")
+        thread {
+            var error: String? = null
+            try {
+                val conn = URL(catalogSound.url).openConnection() as HttpURLConnection
+                conn.connectTimeout = 15000
+                conn.readTimeout = 30000
+                conn.instanceFollowRedirects = true
+                conn.connect()
+                val code = conn.responseCode
+                if (code !in 200..299) throw Exception("HTTP $code")
+                conn.getInputStream().use { input ->
+                    tmpFile.outputStream().use { output -> input.copyTo(output) }
+                }
+            } catch (e: Exception) {
+                error = e.message ?: "Erreur réseau"
+                tmpFile.delete()
+            }
+            handler.post {
+                progress.dismiss()
+                if (error == null && tmpFile.exists() && tmpFile.length() > 0L) {
+                    askNameAndSmiley(tmpFile, catalogSound.label, "son_${catalogSound.id}.mp3")
+                } else {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Échec du téléchargement : $error",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
+    // ---------- Ajout par enregistrement micro ----------
+
+    private fun checkMicroPermissionThenRecord() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            startRecording()
+        } else {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_RECORD_AUDIO)
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_RECORD_AUDIO) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                startRecording()
+            } else {
+                Toast.makeText(
+                    this,
+                    "Permission micro refusée : enregistrement impossible",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun startRecording() {
+        var sampleRate = 44100
+        var minBuf = AudioRecord.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        )
+        if (minBuf <= 0) {
+            sampleRate = 16000
+            minBuf = AudioRecord.getMinBufferSize(
+                sampleRate,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT
+            )
+        }
+        if (minBuf <= 0) {
+            Toast.makeText(this, "Micro non disponible sur cet appareil", Toast.LENGTH_LONG).show()
+            return
+        }
+        recordSampleRate = sampleRate
+
+        val rec = AudioRecord(
+            MediaRecorder.AudioSource.MIC,
+            sampleRate,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+            maxOf(minBuf, 4096)
+        )
+        if (rec.state != AudioRecord.STATE_INITIALIZED) {
+            rec.release()
+            Toast.makeText(this, "Impossible d'initialiser le micro", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        recordBuffer.reset()
+        recordStopRequested = false
+        audioRecord = rec
+        try {
+            rec.startRecording()
+        } catch (e: Exception) {
+            rec.release()
+            audioRecord = null
+            Toast.makeText(
+                this,
+                "Impossible de démarrer l'enregistrement : ${e.message}",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        // Lecture du micro en arrière-plan : on garde le PCM brut (signal
+        // audio 16 bits little-endian) pour pouvoir rogner le silence en
+        // tête une fois l'enregistrement terminé.
+        recordThread = thread {
+            val buffer = ByteArray(maxOf(minBuf, 4096))
+            while (!recordStopRequested) {
+                val read = try {
+                    rec.read(buffer, 0, buffer.size)
+                } catch (e: Exception) {
+                    -1
+                }
+                if (read > 0) {
+                    synchronized(recordBuffer) { recordBuffer.write(buffer, 0, read) }
+                } else if (read < 0) {
+                    break
+                }
+            }
+        }
+
+        showRecordingDialog()
+    }
+
+    private fun showRecordingDialog() {
+        val timer = TextView(this).apply {
+            text = "00:00"
+            textSize = 32f
+            gravity = Gravity.CENTER
+            setPadding(48, 24, 48, 24)
+        }
+        recordTimerText = timer
+        val stopButton = Button(this).apply {
+            text = "Terminer l'enregistrement"
+        }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(timer)
+            addView(
+                stopButton,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+        recordDialog = AlertDialog.Builder(this)
+            .setTitle("Enregistrement…")
+            .setMessage("Parlez ou faites du bruit près du micro.\nLe blanc en début d'enregistrement sera retiré.")
+            .setView(layout)
+            .setCancelable(false)
+            .create()
+        recordDialog?.show()
+        stopButton.setOnClickListener { stopRecording() }
+
+        recordStartTime = System.currentTimeMillis()
+        recordHandler.post(recordTick)
+    }
+
+    private fun stopRecording() {
+        recordHandler.removeCallbacks(recordTick)
+        recordDialog?.dismiss()
+        recordDialog = null
+        recordTimerText = null
+
+        recordStopRequested = true
+        try { audioRecord?.stop() } catch (e: Exception) { }
+        audioRecord?.release()
+        audioRecord = null
+        try { recordThread?.join(1000) } catch (e: InterruptedException) { }
+        recordThread = null
+
+        val pcm = synchronized(recordBuffer) { recordBuffer.toByteArray() }
+        if (pcm.size < 2048) {
+            Toast.makeText(this, "Enregistrement trop court : non conservé", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        // Rogne le blanc en tête, puis écrit un fichier WAV (PCM 16 bits mono).
+        val trimmed = trimLeadingSilence(pcm, recordSampleRate)
+        val tmpWav = File(soundsDir, "tmp_rec_${System.currentTimeMillis()}.wav")
+        try {
+            writeWav(tmpWav, trimmed, recordSampleRate)
+        } catch (e: Exception) {
+            tmpWav.delete()
+            Toast.makeText(this, "Erreur lors de l'enregistrement du fichier", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        askNameAndSmiley(tmpWav, "Mon enregistrement", "rec_${System.currentTimeMillis()}.wav")
+    }
+
+    /** Échantillon 16 bits little-endian à l'index donné (en échantillons). */
+    private fun pcmShortAt(pcm: ByteArray, index: Int): Int {
+        val lo = pcm[index * 2].toInt() and 0xFF
+        val hi = pcm[index * 2 + 1].toInt() shl 8
+        return (hi or lo).toShort().toInt()
+    }
+
+    /** Supprime le silence au début du signal PCM (blanc avant le son). */
+    private fun trimLeadingSilence(pcm: ByteArray, sampleRate: Int): ByteArray {
+        val sampleCount = pcm.size / 2
+        if (sampleCount < sampleRate / 10) return pcm
+
+        var peak = 0
+        for (i in 0 until sampleCount) {
+            val a = abs(pcmShortAt(pcm, i))
+            if (a > peak) peak = a
+        }
+        if (peak < 300) return pcm // quasi silencieux : on ne coupe rien
+
+        // Seuil : 5 % du pic, avec un plancher pour ignorer le bruit de fond.
+        val threshold = maxOf(300, peak * 5 / 100)
+        var first = -1
+        for (i in 0 until sampleCount) {
+            if (abs(pcmShortAt(pcm, i)) >= threshold) {
+                first = i
+                break
+            }
+        }
+        if (first <= 0) return pcm
+
+        val margin = (sampleRate * 0.02).toInt() // 20 ms de marge avant l'attaque
+        val start = maxOf(0, first - margin)
+        if (start == 0) return pcm
+
+        val out = ByteArray((sampleCount - start) * 2)
+        System.arraycopy(pcm, start * 2, out, 0, out.size)
+        return out
+    }
+
+    /** Écrit un fichier WAV (PCM 16 bits, mono) à partir de données PCM brutes. */
+    private fun writeWav(file: File, pcm: ByteArray, sampleRate: Int) {
+        file.outputStream().use { out ->
+            fun writeIntLE(v: Int) {
+                out.write(v and 0xFF)
+                out.write((v ushr 8) and 0xFF)
+                out.write((v ushr 16) and 0xFF)
+                out.write((v ushr 24) and 0xFF)
+            }
+            fun writeShortLE(v: Int) {
+                out.write(v and 0xFF)
+                out.write((v ushr 8) and 0xFF)
+            }
+            out.write("RIFF".toByteArray())
+            writeIntLE(36 + pcm.size)
+            out.write("WAVE".toByteArray())
+            out.write("fmt ".toByteArray())
+            writeIntLE(16)   // taille du chunk fmt
+            writeShortLE(1)  // format PCM
+            writeShortLE(1)  // mono
+            writeIntLE(sampleRate)
+            writeIntLE(sampleRate * 2) // octets par seconde
+            writeShortLE(2)  // alignement de bloc
+            writeShortLE(16) // bits par échantillon
+            out.write("data".toByteArray())
+            writeIntLE(pcm.size)
+            out.write(pcm)
+        }
+    }
+
+    // ---------- Nom + smiley (commun aux deux sources) ----------
+
+    private fun askNameAndSmiley(tmpFile: File, defaultName: String, finalFileName: String) {
+        val input = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(40, 24, 40, 0)
+        }
+        val nameInput = EditText(this).apply {
+            hint = "Nom du son"
+            setText(defaultName)
+            inputType = InputType.TYPE_CLASS_TEXT
+        }
+        val smileyInput = EditText(this).apply {
+            hint = "Smiley (ex : 😀)"
+            inputType = InputType.TYPE_CLASS_TEXT
+        }
+        input.addView(nameInput)
+        input.addView(smileyInput)
+
+        AlertDialog.Builder(this)
+            .setTitle("Nommer le son")
+            .setView(input)
+            .setPositiveButton("Ajouter") { _, _ ->
+                val name = nameInput.text.toString().trim()
+                val smiley = smileyInput.text.toString().trim()
+                if (name.isEmpty() || smiley.isEmpty()) {
+                    tmpFile.delete()
+                    Toast.makeText(this, "Nom et smiley obligatoires : son non ajouté", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val finalFile = File(soundsDir, finalFileName)
+                if (!tmpFile.renameTo(finalFile)) {
+                    Toast.makeText(this, "Erreur lors de l'enregistrement du fichier", Toast.LENGTH_LONG).show()
+                    tmpFile.delete()
+                    return@setPositiveButton
+                }
+                val sounds = loadSounds()
+                sounds.add(SoundInfo(finalFile.name, name, smiley))
+                saveSounds(sounds)
+                refreshList()
+                Toast.makeText(this, "Son ajouté !", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Annuler") { _, _ -> tmpFile.delete() }
+            .setOnCancelListener { tmpFile.delete() }
+            .show()
+    }
+
+    // ---------- Persistance des métadonnées ----------
+
+    private fun loadSounds(): MutableList<SoundInfo> {
+        if (!metaFile.exists()) return mutableListOf()
+        return try {
+            val arr = JSONArray(metaFile.readText())
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                SoundInfo(
+                    o.getString("file"),
+                    o.getString("name"),
+                    o.getString("smiley"),
+                    o.optDouble("speed", 1.0).toFloat()
+                )
+            }.toMutableList()
+        } catch (e: Exception) {
+            mutableListOf()
+        }
+    }
+
+    private fun saveSounds(list: List<SoundInfo>) {
+        val arr = JSONArray()
+        list.forEach { sound ->
+            arr.put(
+                JSONObject()
+                    .put("file", sound.fileName)
+                    .put("name", sound.name)
+                    .put("smiley", sound.smiley)
+                    .put("speed", sound.speed.toDouble())
+            )
+        }
+        metaFile.writeText(arr.toString())
+    }
+
+    private companion object {
+        const val REQ_RECORD_AUDIO = 1001
+    }
+}
