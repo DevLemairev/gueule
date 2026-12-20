@@ -3,7 +3,7 @@
     <!-- Thème aux couleurs de l'icône : ambre clair en fond, rouge lèvres
          pour la barre d'action. -->
     <style name="AppTheme" parent="android:Theme.Material.Light">
-        <item name="android:windowBackground">#FFF3D6</item>
+        <item name="android:windowBackground">#FFCA28</item>
         <item name="android:colorAccent">#C62828</item>
         <item name="android:actionBarStyle">@style/AppActionBar</item>
     </style>

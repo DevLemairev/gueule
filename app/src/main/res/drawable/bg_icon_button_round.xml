@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fond arrondi ambre clair pour les boutons icône (partage, édition,
-     suppression), avec état pressé. -->
+<!-- Fond arrondi rose clair pour les boutons icône (partage, édition,
+     suppression), avec état pressé rose langue. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_pressed="true">
         <shape>
             <corners android:radius="12dp" />
-            <solid android:color="#FFCA28" />
+            <solid android:color="#F06292" />
         </shape>
     </item>
     <item>
         <shape>
             <corners android:radius="12dp" />
-            <solid android:color="#FFE0B2" />
+            <solid android:color="#F8BBD0" />
         </shape>
     </item>
 </selector>

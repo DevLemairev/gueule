@@ -1,16 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Bouton arrondi rouge (couleur lèvres de l'icône), avec état pressé. -->
+<!-- Bouton arrondi rose langue (couleur de la langue de l'icône), texte
+     blanc, avec état pressé. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_pressed="true">
         <shape>
             <corners android:radius="16dp" />
-            <solid android:color="#8E1B1B" />
+            <solid android:color="#D81B60" />
         </shape>
     </item>
     <item>
         <shape>
             <corners android:radius="16dp" />
-            <solid android:color="#C62828" />
+            <solid android:color="#F06292" />
         </shape>
     </item>
 </selector>

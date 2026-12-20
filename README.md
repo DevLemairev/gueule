@@ -120,8 +120,10 @@ Pour chaque nouvelle version :
 La release apparaît sur la page **Releases** du dépôt ; les utilisateurs n'ont
 qu'à retélécharger le nouvel APK pour mettre l'appli à jour.
 
-> **À ne pas oublier à chaque publication :** la page de secours
-> `add/index.html` contient un lien en dur vers l'APK de la dernière release
-> (URL `https://github.com/DevLemairev/gueule/releases/download/vX.Y/gueule-X.Y.apk`).
-> Mettez ce lien à jour avec la nouvelle version, puis commitez et pushez
-> `add/index.html` pour que la page de secours reste à jour.
+> **À ne pas oublier à chaque publication :** les liens en dur vers l'APK de la
+> dernière release doivent être mis à jour avec la nouvelle version :
+> - celui de la page de secours `add/index.html` ;
+> - celui de `shareApp()` dans `MainActivity.kt` (partage de l'appli).
+>
+> URL concernée : `https://github.com/DevLemairev/gueule/releases/download/vX.Y/gueule-X.Y.apk`.
+> Committez et pushez les fichiers modifiés.

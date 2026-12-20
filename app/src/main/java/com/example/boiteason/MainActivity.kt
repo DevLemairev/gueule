@@ -23,6 +23,7 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
@@ -114,17 +115,34 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 24, 24, 24)
-            setBackgroundColor(0xFFFFF3D6.toInt()) // fond ambre clair
+            setBackgroundColor(0xFFFFCA28.toInt()) // jaune du fond de l'icône
         }
 
-        val addButton = Button(this).apply {
-            text = "＋ Ajouter un son"
-            setTextColor(0xFFFFFFFF.toInt())
-            setBackgroundResource(R.drawable.bg_button_round)
-            elevation = 2f
+        val density = resources.displayMetrics.density
+
+        // En-tête en style lien (comme le pied de page), avec l'icône de
+        // l'appli après le dernier mot « son ».
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, 12, 0, 12)
             setOnClickListener { showAddDialog() }
         }
-        root.addView(addButton)
+        val headerText = TextView(this).apply {
+            text = "＋ Ajouter un son"
+            setTextColor(0xFFC62828.toInt())
+            textSize = 18f
+        }
+        val headerIcon = ImageView(this).apply {
+            setImageResource(R.mipmap.ic_gueule)
+            layoutParams = LinearLayout.LayoutParams(
+                (28 * density).toInt(), (28 * density).toInt()
+            ).apply { marginStart = (8 * density).toInt() }
+        }
+        header.addView(headerText)
+        header.addView(headerIcon)
+        root.addView(header)
+        root.addView(darkBar())
 
         emptyView = TextView(this).apply {
             text = "Aucun son pour le moment.\nAppuyez sur « Ajouter un son » pour commencer."
@@ -153,11 +171,7 @@ class MainActivity : Activity() {
         root.addView(scroll)
 
         // Pied de page fixe : toujours visible, même liste longue.
-        val divider = View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 2)
-            setBackgroundColor(0xFFFFCA28.toInt())
-        }
-        root.addView(divider)
+        root.addView(darkBar())
         val shareAppLink = TextView(this).apply {
             text = "Partager l'appli"
             setTextColor(0xFFC62828.toInt())
@@ -189,15 +203,27 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    /** Barre horizontale de la couleur du fond de bouche de l'icône. */
+    private fun darkBar(): View = View(this).apply {
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            (4 * resources.displayMetrics.density).toInt()
+        )
+        setBackgroundColor(0xFF4A0E0E.toInt())
+    }
+
     // ---------- Partage de l'appli (pied de page) ----------
 
-    /** Ouvre le partage standard avec le lien vers le dépôt GitHub. */
+    /** Ouvre le partage standard avec le texte d'installation et le lien
+     *  direct vers l'APK de la dernière release. */
     private fun shareApp() {
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(
                 Intent.EXTRA_TEXT,
-                "Grande Bouche — boîte à sons Android : https://github.com/DevLemairev/gueule"
+                "Pour installer Grande Bouche, téléchargez l'APK, ouvrez le fichier " +
+                    "et autorisez l'installation :\n" +
+                    "https://github.com/DevLemairev/gueule/releases/download/v1.7/gueule-1.7.apk"
             )
         }
         startActivity(Intent.createChooser(intent, "Partager l'appli"))
@@ -263,6 +289,11 @@ class MainActivity : Activity() {
 
         // Sélecteur de vitesse, entre lecture et partage.
         val speedSpinner = Spinner(this).apply {
+            // Largeur fixe réduite : les sélecteurs ne mangent pas de place.
+            layoutParams = LinearLayout.LayoutParams(
+                (80 * resources.displayMetrics.density).toInt(),
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
             adapter = ArrayAdapter(
                 this@MainActivity,
                 android.R.layout.simple_spinner_item,
