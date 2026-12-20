@@ -269,10 +269,15 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            // Marge verticale pour ne pas coller les lignes entre elles.
+            val rowMargin = (4 * resources.displayMetrics.density).toInt()
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            )
+            ).apply {
+                topMargin = rowMargin
+                bottomMargin = rowMargin
+            }
         }
 
         // Vitesse courante de la ligne (modifiable via le sélecteur).
