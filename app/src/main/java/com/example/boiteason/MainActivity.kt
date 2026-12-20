@@ -224,7 +224,7 @@ class MainActivity : Activity() {
                 Intent.EXTRA_TEXT,
                 "Pour installer Grande Bouche, téléchargez l'APK, ouvrez le fichier " +
                     "et autorisez l'installation :\n" +
-                    "https://github.com/DevLemairev/gueule/releases/download/v1.7.2/gueule-1.7.2.apk"
+                    "https://github.com/DevLemairev/gueule/releases/download/v1.7.3/gueule-1.7.3.apk"
             )
         }
         startActivity(Intent.createChooser(intent, "Partager l'appli"))
