@@ -19,7 +19,41 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Réception d'un son partagé : gueule://add?audio=...&name=... -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="gueule" android:host="add" />
+            </intent-filter>
+            <!-- Lien https cliquable depuis les SMS (App Link vérifié via
+                 .well-known/assetlinks.json hébergé sur GitHub Pages). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="devlemairev.github.io"
+                    android:pathPrefix="/gueule/add" />
+            </intent-filter>
         </activity>
+
+        <!-- Cible de partage interne, proposée en tête du sélecteur de partage. -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="false"
+            android:label="Gueule" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="com.example.boiteason.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 
 </manifest>

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ajouter le son à Gueule</title>
+  <style>
+    body { font-family: sans-serif; margin: 2em; }
+    a.button { display: inline-block; background: #FFCA28; color: #4A0E0E;
+      padding: 0.8em 1.2em; border-radius: 8px; text-decoration: none;
+      font-weight: bold; font-size: 1.2em; }
+  </style>
+</head>
+<body>
+  <h1>🎵 Ajouter ce son à Gueule</h1>
+  <p>Si Gueule est installé sur votre téléphone, il devrait s'ouvrir
+     automatiquement. Sinon, touchez le bouton ci-dessous.</p>
+  <p><a id="openGueule" class="button" href="#">Ouvrir dans Gueule</a></p>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const audio = params.get('audio') || '';
+    const name = params.get('name') || 'Son partagé';
+    document.getElementById('openGueule').href =
+      'gueule://add?audio=' + encodeURIComponent(audio) + '&name=' + encodeURIComponent(name);
+  </script>
+</body>
+</html>

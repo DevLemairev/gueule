@@ -1,0 +1,10 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.example.boiteason",
+    "sha256_cert_fingerprints": [
+      "D9:A5:E7:28:4F:97:EF:C1:D1:AA:FE:4D:D5:E4:BB:2D:5B:6F:91:3C:E3:A9:3D:1C:75:8C:31:0A:43:60:29:9A"
+    ]
+  }
+}]

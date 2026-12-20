@@ -3,6 +3,7 @@ package com.example.boiteason
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -25,6 +26,7 @@ import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -43,10 +45,16 @@ data class SoundInfo(
 
 /**
  * Gueule — boîte à sons : écran unique.
- * - Liste des sons (bouton de lecture, sélecteur de vitesse, bouton corbeille).
+ * - Liste des sons (bouton de lecture, sélecteur de vitesse, partage,
+ *   bouton corbeille).
  * - Ajout : téléchargement d'un son du catalogue EN LIGNE ou ENREGISTREMENT
  *   avec le micro (le blanc en début d'enregistrement est retiré), puis
- *   nom + smiley.
+ *   nom (obligatoire) + smiley (optionnel).
+ * - À la première installation, deux sons sont fournis : « Rire méchant »
+ *   et « Gong ».
+ * - Partage d'un son : vers les applis classiques (mail, WhatsApp…) ou vers
+ *   Gueule, qui prépare un SMS avec un lien gueule:// permettant au
+ *   destinataire d'ajouter le son.
  * - Les boutons de lecture permettent de superposer plusieurs sons ;
  *   le sélecteur de vitesse arrête tous les sons en cours avant de lancer
  *   le sien.
@@ -131,7 +139,9 @@ class MainActivity : Activity() {
         scroll.addView(root)
         setContentView(scroll)
 
+        ensureDefaultSounds()
         refreshList()
+        handleIncomingLink()
     }
 
     override fun onDestroy() {
@@ -148,6 +158,28 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    // ---------- Sons par défaut (première installation) ----------
+
+    /** Copie les sons fournis avec l'appli au premier lancement. */
+    private fun ensureDefaultSounds() {
+        if (metaFile.exists()) return // installation déjà initialisée
+        val defaults = listOf(
+            Triple(R.raw.son_rire_mechant, "son_204704.mp3", "Rire méchant"),
+            Triple(R.raw.son_gong, "son_519359.mp3", "Gong")
+        )
+        val sounds = mutableListOf<SoundInfo>()
+        defaults.forEach { (resId, fileName, label) ->
+            try {
+                val outFile = File(soundsDir, fileName)
+                resources.openRawResource(resId).use { input ->
+                    outFile.outputStream().use { output -> input.copyTo(output) }
+                }
+                sounds.add(SoundInfo(fileName, label, ""))
+            } catch (e: Exception) { }
+        }
+        if (sounds.isNotEmpty()) saveSounds(sounds)
+    }
+
     // ---------- Liste des sons ----------
 
     private fun refreshList() {
@@ -156,6 +188,10 @@ class MainActivity : Activity() {
         emptyView.visibility = if (sounds.isEmpty()) View.VISIBLE else View.GONE
         sounds.forEach { sound -> soundsContainer.addView(makeRow(sound)) }
     }
+
+    /** Libellé affiché : smiley + nom, ou nom seul si pas de smiley. */
+    private fun displayLabel(sound: SoundInfo): String =
+        if (sound.smiley.isEmpty()) sound.name else "${sound.smiley}  ${sound.name}"
 
     private fun makeRow(sound: SoundInfo): View {
         val row = LinearLayout(this).apply {
@@ -171,13 +207,13 @@ class MainActivity : Activity() {
         var currentSpeed = sound.speed
 
         val playButton = Button(this).apply {
-            text = "${sound.smiley}  ${sound.name}"
+            text = displayLabel(sound)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             // La lecture par bouton superpose les sons sans en arrêter d'autres.
             setOnClickListener { playSound(sound.copy(speed = currentSpeed), stopOthers = false) }
         }
 
-        // Sélecteur de vitesse, entre lecture et suppression.
+        // Sélecteur de vitesse, entre lecture et partage.
         val speedSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(
                 this@MainActivity,
@@ -207,6 +243,12 @@ class MainActivity : Activity() {
             }
         }
 
+        val shareButton = ImageButton(this).apply {
+            setImageResource(android.R.drawable.ic_menu_share)
+            contentDescription = "Partager ${sound.name}"
+            setOnClickListener { shareSound(sound) }
+        }
+
         val deleteButton = ImageButton(this).apply {
             setImageResource(android.R.drawable.ic_menu_delete)
             contentDescription = "Supprimer ${sound.name}"
@@ -215,6 +257,7 @@ class MainActivity : Activity() {
 
         row.addView(playButton)
         row.addView(speedSpinner)
+        row.addView(shareButton)
         row.addView(deleteButton)
         return row
     }
@@ -267,12 +310,123 @@ class MainActivity : Activity() {
         }
     }
 
+    // ---------- Partage ----------
+
+    private fun mimeTypeFor(fileName: String): String =
+        when (fileName.substringAfterLast('.').lowercase()) {
+            "mp3" -> "audio/mpeg"
+            "wav" -> "audio/wav"
+            "m4a" -> "audio/mp4"
+            "ogg" -> "audio/ogg"
+            else -> "audio/*"
+        }
+
+    /**
+     * Ouvre le sélecteur de partage système (mail, WhatsApp, etc.) avec,
+     * en tête de liste, la cible « Gueule » qui prépare un SMS avec lien.
+     */
+    private fun shareSound(sound: SoundInfo) {
+        val file = File(soundsDir, sound.fileName)
+        if (!file.exists()) {
+            Toast.makeText(this, "Fichier introuvable", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val mime = mimeTypeFor(file.name)
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = mime
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val gueuleIntent = Intent(this, ShareActivity::class.java).apply {
+                action = Intent.ACTION_SEND
+                type = mime
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra("file_name", file.name)
+                putExtra("sound_name", sound.name)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(sendIntent, "Partager « ${sound.name} »")
+            chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(gueuleIntent))
+            startActivity(chooser)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Partage impossible : ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // ---------- Réception d'un son via lien gueule:// ----------
+
+    /**
+     * Si l'appli est ouverte via un lien de partage, télécharge le son.
+     * Accepte le protocole custom gueule://add (depuis la page GitHub Pages)
+     * et le lien https devlemairev.github.io/gueule/add (App Link, cliquable
+     * dans les SMS).
+     */
+    private fun handleIncomingLink() {
+        val data = intent.data ?: return
+        val isGueuleScheme = data.scheme == "gueule" && data.host == "add"
+        val isWebLink = data.scheme == "https"
+            && data.host == "devlemairev.github.io"
+            && data.path?.startsWith("/gueule/add") == true
+        if (!isGueuleScheme && !isWebLink) return
+        val audioUrl = data.getQueryParameter("audio")
+        if (audioUrl.isNullOrBlank()) {
+            Toast.makeText(this, "Lien de partage invalide", Toast.LENGTH_LONG).show()
+            return
+        }
+        val name = data.getQueryParameter("name")?.takeIf { it.isNotBlank() } ?: "Son partagé"
+        downloadSharedSound(audioUrl, name)
+    }
+
+    private fun downloadSharedSound(audioUrl: String, name: String) {
+        val cleanUrl = audioUrl.substringBefore('?')
+        val ext = cleanUrl.substringAfterLast('.', "")
+            .takeIf { it.length in 1..5 && it.all { c -> c.isLetterOrDigit() } } ?: "mp3"
+        val tmpFile = File(soundsDir, "tmp_shared_${System.currentTimeMillis()}.$ext")
+        val progress = AlertDialog.Builder(this)
+            .setTitle("Réception d'un son")
+            .setMessage("Téléchargement du son partagé…")
+            .setCancelable(false)
+            .create()
+        progress.show()
+        thread {
+            var error: String? = null
+            try {
+                val conn = URL(audioUrl).openConnection() as HttpURLConnection
+                conn.connectTimeout = 15000
+                conn.readTimeout = 60000
+                conn.instanceFollowRedirects = true
+                conn.connect()
+                if (conn.responseCode !in 200..299) throw Exception("HTTP ${conn.responseCode}")
+                conn.getInputStream().use { input ->
+                    tmpFile.outputStream().use { output -> input.copyTo(output) }
+                }
+            } catch (e: Exception) {
+                error = e.message ?: "Erreur réseau"
+                tmpFile.delete()
+            }
+            handler.post {
+                progress.dismiss()
+                if (error == null && tmpFile.exists() && tmpFile.length() > 0L) {
+                    askNameAndSmiley(tmpFile, name, "partage_${System.currentTimeMillis()}.$ext")
+                } else {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Réception impossible : $error",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
     // ---------- Suppression ----------
 
     private fun confirmDelete(sound: SoundInfo) {
         AlertDialog.Builder(this)
             .setTitle("Supprimer le son")
-            .setMessage("Supprimer « ${sound.smiley} ${sound.name} » ?\nLe fichier audio sera définitivement effacé.")
+            .setMessage("Supprimer « ${displayLabel(sound)} » ?\nLe fichier audio sera définitivement effacé.")
             .setPositiveButton("Supprimer") { _, _ ->
                 File(soundsDir, sound.fileName).delete()
                 saveSounds(loadSounds().filter { it.fileName != sound.fileName })
@@ -597,12 +751,12 @@ class MainActivity : Activity() {
             setPadding(40, 24, 40, 0)
         }
         val nameInput = EditText(this).apply {
-            hint = "Nom du son"
+            hint = "Nom du son (obligatoire)"
             setText(defaultName)
             inputType = InputType.TYPE_CLASS_TEXT
         }
         val smileyInput = EditText(this).apply {
-            hint = "Smiley (ex : 😀)"
+            hint = "Smiley (optionnel, ex : 😀)"
             inputType = InputType.TYPE_CLASS_TEXT
         }
         input.addView(nameInput)
@@ -613,10 +767,10 @@ class MainActivity : Activity() {
             .setView(input)
             .setPositiveButton("Ajouter") { _, _ ->
                 val name = nameInput.text.toString().trim()
-                val smiley = smileyInput.text.toString().trim()
-                if (name.isEmpty() || smiley.isEmpty()) {
+                val smiley = smileyInput.text.toString().trim() // optionnel
+                if (name.isEmpty()) {
                     tmpFile.delete()
-                    Toast.makeText(this, "Nom et smiley obligatoires : son non ajouté", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Le nom est obligatoire : son non ajouté", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
                 val finalFile = File(soundsDir, finalFileName)
@@ -647,7 +801,7 @@ class MainActivity : Activity() {
                 SoundInfo(
                     o.getString("file"),
                     o.getString("name"),
-                    o.getString("smiley"),
+                    o.optString("smiley", ""),
                     o.optDouble("speed", 1.0).toFloat()
                 )
             }.toMutableList()

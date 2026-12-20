@@ -11,8 +11,8 @@ android {
         applicationId "com.example.boiteason"
         minSdk 31
         targetSdk 34
-        versionCode 4
-        versionName "1.3"
+        versionCode 6
+        versionName "1.5"
     }
 
     buildTypes {
@@ -29,4 +29,8 @@ android {
     kotlinOptions {
         jvmTarget = '17'
     }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
 }
